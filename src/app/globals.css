@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --font-space-grotesk: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  --font-instrument-sans: "Instrument Sans", system-ui, -apple-system, sans-serif;
+  --font-space-mono: "Space Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+body {
+  background-color: #FCF8F8;
+  color: #1C1B1C;
+  font-family: var(--font-instrument-sans);
+}

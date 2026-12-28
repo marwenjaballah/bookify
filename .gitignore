@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Next.js build & static export
+.next/
+out/
+build/
+next-env.d.ts
+*.tsbuildinfo
+
+# Local env & Vercel
+.env*
+.vercel
+
+# OS / Editor
+.DS_Store
+*.log
