@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Download, WifiOff } from 'lucide-react';
+import { CheckCircle2, Download, RefreshCw, WifiOff } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -11,6 +11,7 @@ interface BeforeInstallPromptEvent extends Event {
 export function PwaRegistrar() {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isOffline, setIsOffline] = useState(false);
+  const [updateAvailable, setUpdateAvailable] = useState(false);
 
   useEffect(() => {
     setIsOffline(!navigator.onLine);
@@ -21,8 +22,31 @@ export function PwaRegistrar() {
     window.addEventListener('offline', onOffline);
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch((err) => {
-        console.warn('Service worker registration failed:', err);
+      let hadController = Boolean(navigator.serviceWorker.controller);
+
+      navigator.serviceWorker
+        .register('/sw.js')
+        .then((reg) => {
+          reg.update().catch(() => {});
+          reg.addEventListener('updatefound', () => {
+            const installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'installed' && hadController) {
+                setUpdateAvailable(true);
+              }
+            });
+          });
+        })
+        .catch((err) => {
+          console.warn('Service worker registration failed:', err);
+        });
+
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController) {
+          setUpdateAvailable(true);
+        }
+        hadController = true;
       });
     }
 
@@ -50,6 +74,16 @@ export function PwaRegistrar() {
 
   return (
     <div className="flex items-center gap-2">
+      {updateAvailable && (
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#006A63] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Update Ready
+        </button>
+      )}
       {installPrompt && (
         <button
           type="button"

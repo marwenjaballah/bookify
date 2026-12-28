@@ -31,43 +31,89 @@ interface ReaderPreviewProps {
   onUpdateReadingProgress: (currentReaderPage: number, readingProgress: number) => void;
 }
 
+function splitIntoSentences(text: string): string[] {
+  const matches = text.match(/[^.!?؟]+[.!?؟]+(?:\s+|$)|[^.!?؟]+$/g);
+  return matches ? matches.map((s) => s.trim()).filter(Boolean) : [text];
+}
+
 function paginateBlocksForMobile(blocks: BookBlock[], fontSizePx: number): BookBlock[][] {
   if (blocks.length === 0) return [[]];
 
-  // Scale character budget inversely with font size (~1250 chars at 17px)
+  // Scale character budget inversely with font size (~1300 chars at 17px)
   const scale = Math.pow(17 / fontSizePx, 1.25);
-  const maxCostPerPage = Math.max(550, Math.round(1250 * scale));
+  const maxCostPerPage = Math.max(600, Math.round(1300 * scale));
 
   const pages: BookBlock[][] = [];
   let currentPage: BookBlock[] = [];
   let currentCost = 0;
 
-  for (const block of blocks) {
-    const isMajorHeading = block.type === 'heading' && (block.level ?? 2) === 1;
-    const blockCost = block.text.length + (block.type === 'heading' ? 160 : 90);
-
-    // Start a fresh page for major chapter headings when current page already has content
-    if (isMajorHeading && currentPage.length > 0 && currentCost > 250) {
+  const pushPage = () => {
+    if (currentPage.length > 0) {
       pages.push(currentPage);
-      currentPage = [block];
+      currentPage = [];
+      currentCost = 0;
+    }
+  };
+
+  for (const block of blocks) {
+    const isChapterStart =
+      block.type === 'heading' &&
+      (block.level ?? 2) === 1 &&
+      /^(?:chapter|chapitre|part|book|prologue|epilogue|appendix)\b/i.test(block.text.trim());
+    const blockOverhead = block.type === 'heading' ? 140 : 80;
+    const blockCost = block.text.length + blockOverhead;
+
+    // Only start a fresh page for explicit chapter headings when current page is >55% full
+    if (isChapterStart && currentPage.length > 0 && currentCost > maxCostPerPage * 0.55) {
+      pushPage();
+      currentPage.push(block);
       currentCost = blockCost;
       continue;
     }
 
-    if (currentPage.length > 0 && currentCost + blockCost > maxCostPerPage) {
-      pages.push(currentPage);
-      currentPage = [block];
-      currentCost = blockCost;
-    } else {
+    if (currentPage.length === 0 || currentCost + blockCost <= maxCostPerPage) {
       currentPage.push(block);
       currentCost += blockCost;
+      continue;
     }
+
+    // If a paragraph overflows the remaining space, fill the page sentence-by-sentence
+    const remainingBudget = maxCostPerPage - currentCost - blockOverhead;
+    if (block.type === 'paragraph' && remainingBudget >= 180) {
+      const sentences = splitIntoSentences(block.text);
+      let firstHalf = '';
+      let splitIdx = 0;
+
+      for (let i = 0; i < sentences.length; i++) {
+        const candidate = firstHalf ? `${firstHalf} ${sentences[i]}` : sentences[i];
+        if (candidate.length <= remainingBudget) {
+          firstHalf = candidate;
+          splitIdx = i + 1;
+        } else {
+          break;
+        }
+      }
+
+      if (firstHalf && splitIdx > 0 && splitIdx < sentences.length) {
+        currentPage.push({ ...block, text: firstHalf });
+        pushPage();
+        const secondHalf = sentences.slice(splitIdx).join(' ');
+        currentPage.push({
+          ...block,
+          id: `${block.id}-cont`,
+          text: secondHalf,
+        });
+        currentCost = secondHalf.length + blockOverhead;
+        continue;
+      }
+    }
+
+    pushPage();
+    currentPage.push(block);
+    currentCost = blockCost;
   }
 
-  if (currentPage.length > 0) {
-    pages.push(currentPage);
-  }
-
+  pushPage();
   return pages;
 }
 
