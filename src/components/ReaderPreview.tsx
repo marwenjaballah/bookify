@@ -151,7 +151,10 @@ export function ReaderPreview({
 
   const [isExporting, setIsExporting] = useState(false);
   const [isRenderingOriginal, setIsRenderingOriginal] = useState(false);
+  const [turnDirection, setTurnDirection] = useState<'next' | 'prev' | null>(null);
+  const [dragOffsetX, setDragOffsetX] = useState(0);
   const originalCanvasRef = useRef<HTMLCanvasElement>(null);
+  const touchStartRef = useRef<{ x: number; y: number; lockedAxis: 'x' | 'y' | null } | null>(null);
 
   useEffect(() => {
     setPreset(basePreset);
@@ -159,12 +162,35 @@ export function ReaderPreview({
 
   const readingPct = Math.round((currentPage / Math.max(1, totalReaderPages)) * 100);
 
-  const goToPage = (nextPage: number) => {
+  const goToPage = (nextPage: number, explicitDir?: 'next' | 'prev') => {
     const clamped = Math.max(1, Math.min(nextPage, totalReaderPages));
+    if (clamped === currentPage) return;
+    setTurnDirection(explicitDir ?? (clamped > currentPage ? 'next' : 'prev'));
     setCurrentPage(clamped);
     const pct = Math.round((clamped / Math.max(1, totalReaderPages)) * 100);
     onUpdateReadingProgress(clamped, pct);
   };
+
+  // Clear animation state after transition
+  useEffect(() => {
+    if (!turnDirection) return;
+    const timer = window.setTimeout(() => setTurnDirection(null), 340);
+    return () => window.clearTimeout(timer);
+  }, [turnDirection, currentPage]);
+
+  // Keyboard arrow navigation
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (activeTab !== 'mobile') return;
+      if (e.key === 'ArrowRight') {
+        goToPage(bookIsRtl ? currentPage - 1 : currentPage + 1, bookIsRtl ? 'prev' : 'next');
+      } else if (e.key === 'ArrowLeft') {
+        goToPage(bookIsRtl ? currentPage + 1 : currentPage - 1, bookIsRtl ? 'next' : 'prev');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   const currentBlocks = mobilePages[currentPage - 1] ?? [];
   const currentSourcePage = currentBlocks[0]?.sourcePage ?? 1;
@@ -249,6 +275,13 @@ export function ReaderPreview({
       : preset.theme === 'dark'
         ? 'bg-[#141314] text-[#E5E2E2]'
         : 'bg-[#FCF8F8] text-[#1C1B1C]';
+
+  const pageCardSurface =
+    preset.theme === 'sepia'
+      ? 'border-[#D8C7AE]/70 bg-[#FDF9F0]'
+      : preset.theme === 'dark'
+        ? 'border-[#59413E]/60 bg-[#1C1B1C]'
+        : 'border-[#E1BFBB]/60 bg-white/80';
 
   const fontClass =
     preset.fontFamily === 'serif'
@@ -482,8 +515,59 @@ export function ReaderPreview({
         {/* Mobile Reflowed Reading Panel */}
         {activeTab === 'mobile' ? (
           <article
+            key={currentPage}
             dir={bookIsRtl ? 'rtl' : 'ltr'}
-            className={`flex max-w-prose flex-col gap-4 ${fontClass}`}
+            onTouchStart={(e) => {
+              const t = e.touches[0];
+              touchStartRef.current = { x: t.clientX, y: t.clientY, lockedAxis: null };
+              setDragOffsetX(0);
+            }}
+            onTouchMove={(e) => {
+              const start = touchStartRef.current;
+              if (!start) return;
+              const t = e.touches[0];
+              const dx = t.clientX - start.x;
+              const dy = t.clientY - start.y;
+
+              if (!start.lockedAxis && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+                start.lockedAxis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+              }
+              if (start.lockedAxis === 'x') {
+                setDragOffsetX(Math.max(-90, Math.min(90, dx * 0.45)));
+              }
+            }}
+            onTouchEnd={(e) => {
+              const start = touchStartRef.current;
+              touchStartRef.current = null;
+              setDragOffsetX(0);
+              if (!start || start.lockedAxis !== 'x') return;
+
+              const dx = e.changedTouches[0].clientX - start.x;
+              if (Math.abs(dx) < 46) return;
+
+              const swipedLeft = dx < 0;
+              const forward = bookIsRtl ? !swipedLeft : swipedLeft;
+              if (forward && currentPage < totalReaderPages) {
+                goToPage(currentPage + 1, 'next');
+              } else if (!forward && currentPage > 1) {
+                goToPage(currentPage - 1, 'prev');
+              }
+            }}
+            style={
+              dragOffsetX !== 0
+                ? {
+                    transform: `perspective(1400px) rotateY(${dragOffsetX * 0.12}deg) translateX(${dragOffsetX}px)`,
+                    transition: 'none',
+                  }
+                : undefined
+            }
+            className={`flex max-w-prose touch-pan-y select-text flex-col gap-4 rounded-[14px] border p-4 shadow-sm ${pageCardSurface} ${fontClass} ${
+              turnDirection === 'next'
+                ? 'animate-book-next'
+                : turnDirection === 'prev'
+                  ? 'animate-book-prev'
+                  : ''
+            }`}
           >
             <header className="flex flex-col gap-1.5">
               <span

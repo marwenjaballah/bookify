@@ -12,3 +12,39 @@ body {
   color: #1C1B1C;
   font-family: var(--font-instrument-sans);
 }
+
+@keyframes bookTurnNext {
+  0% {
+    opacity: 0.45;
+    transform: perspective(1400px) rotateY(14deg) translateX(28px) scale(0.985);
+    box-shadow: -14px 4px 28px rgba(28, 27, 28, 0.14);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1400px) rotateY(0deg) translateX(0) scale(1);
+    box-shadow: 0 2px 10px rgba(28, 27, 28, 0.04);
+  }
+}
+
+@keyframes bookTurnPrev {
+  0% {
+    opacity: 0.45;
+    transform: perspective(1400px) rotateY(-14deg) translateX(-28px) scale(0.985);
+    box-shadow: 14px 4px 28px rgba(28, 27, 28, 0.14);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1400px) rotateY(0deg) translateX(0) scale(1);
+    box-shadow: 0 2px 10px rgba(28, 27, 28, 0.04);
+  }
+}
+
+.animate-book-next {
+  transform-origin: left center;
+  animation: bookTurnNext 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-book-prev {
+  transform-origin: right center;
+  animation: bookTurnPrev 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
